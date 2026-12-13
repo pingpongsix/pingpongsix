@@ -198,28 +198,7 @@ function exporting(){
    im=await croppedBitmap(await originalBlob(r),r.crop)
    if(im.width!==W||im.height!==H)throw Error()
    const progress=n=>err.textContent=n===100?'파일을 만드는 중입니다.':'원본 해상도로 처리 중 · '+n+'%'
-   if(same&&ext==='png'&&typeof CompressionStream==='function'){
-    blob=await pngRows(w,h,fullBands(im,r,progress))
-   }else{
-    const o=document.createElement('canvas');o.width=w;o.height=h
-    const g=ctx(o)
-    if(same){
-     let y=0
-     for await(const bytes of fullBands(im,r,progress)){
-      const data=new ImageData(new Uint8ClampedArray(bytes.buffer),w)
-      g.putImageData(data,0,y);y+=data.height
-     }
-    }else{
-     const c=document.createElement('canvas');c.width=w;c.height=h
-     const cg=ctx(c),s=(fit.selectedIndex?Math.min:Math.max)(w/W,h/H)
-     cg.imageSmoothingQuality='high';im.draw(cg,(w-W*s)/2,(h-H*s)/2,W*s,H*s)
-     processImage(c,o,r.v,r.offset);c.width=1
-    }
-    if(ext==='jpg'||!same&&fit.selectedIndex){g.globalCompositeOperation='destination-over';g.fillStyle='white';g.fillRect(0,0,w,h)}
-    const mime='image/'+(ext==='jpg'?'jpeg':ext)
-    blob=await new Promise(ok=>o.toBlob(ok,mime,1));o.width=1
-    if(blob?.type!==mime)throw Error()
-   }
+   blob=await encodePhoto(im,r,w,h,ext,fit.selectedIndex,progress)
    saveFile(blob,r.name+'_'+w+'x'+h+'.'+ext);box.close()
   }catch{err.textContent='이 환경에서 저장하지 못했습니다. 최신 Chrome에서 PNG로 시도해 주세요. 자동으로 축소하지 않았습니다.'}
   finally{im?.close();controls.forEach(el=>el.disabled=false);box.removeEventListener('cancel',cancel)}
@@ -473,3 +452,31 @@ $('cropApply').onclick=()=>{
 }
 cropDialog.onclose=()=>{fullPhoto?.close();fullPhoto=null;dragCrop=null}
 window.addEventListener('resize',layoutCrop)
+
+async function encodePhoto(im,r,w,h,ext,contain,progress=()=>{}){
+   const W=im.width,H=im.height,same=w===W&&h===H
+   let blob
+   if(same&&ext==='png'&&typeof CompressionStream==='function'){
+    blob=await pngRows(w,h,fullBands(im,r,progress))
+   }else{
+    const o=document.createElement('canvas');o.width=w;o.height=h
+    const g=ctx(o)
+    if(same){
+     let y=0
+     for await(const bytes of fullBands(im,r,progress)){
+      const data=new ImageData(new Uint8ClampedArray(bytes.buffer),w)
+      g.putImageData(data,0,y);y+=data.height
+     }
+    }else{
+     const c=document.createElement('canvas');c.width=w;c.height=h
+     const cg=ctx(c),s=(contain?Math.min:Math.max)(w/W,h/H)
+     cg.imageSmoothingQuality='high';im.draw(cg,(w-W*s)/2,(h-H*s)/2,W*s,H*s)
+     processImage(c,o,r.v,r.offset);c.width=1
+    }
+    if(ext==='jpg'||!same&&contain){g.globalCompositeOperation='destination-over';g.fillStyle='white';g.fillRect(0,0,w,h)}
+    const mime='image/'+(ext==='jpg'?'jpeg':ext)
+    blob=await new Promise(ok=>o.toBlob(ok,mime,1));o.width=1
+    if(blob?.type!==mime)throw Error()
+   }
+   return blob
+}
